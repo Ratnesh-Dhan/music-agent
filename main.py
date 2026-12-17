@@ -8,8 +8,15 @@ import sounddevice as sd
 import soundfile as sf
 from faster_whisper import WhisperModel
 from pynput import keyboard
+import subprocess
 
 # ---------------- CONFIG ----------------
+BT_CARD = "bluez_card.30_18_CA_BC_7F_64"
+BT_HFP_PROFILE = "handsfree_head_unit"
+BT_A2DP_PROFILE = "a2dp_sink"
+BT_SOURCE = f"bluez_source.30_18_CA_BC_7F_64.{BT_HFP_PROFILE}"
+
+# ---------------- CONFIG 2 ----------------
 YT_PLAYER_URL = "http://127.0.0.1:5454"
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 OLLAMA_MODEL = "qwen2.5:1.5b"
@@ -171,19 +178,26 @@ def handle_text(raw_text: str):
 
 
 # ---------- Earbud tap handler ----------
+
+def set_bt_profile(profile: str):
+    subprocess.run(["pactl", "set-card-profile", BT_CARD, profile], check=False)
+    
 def on_trigger():
     print("Clicked.")
     if not is_busy.acquire(blocking=False):
         return
     try:
-        # Pause music first so earbuds drop playback cleanly
         pause_music()
-        time.sleep(0.25)  # brief settle time for Bluetooth HFP switch
+        set_bt_profile(BT_HFP_PROFILE)
+        time.sleep(0.6)
+        subprocess.run(["pactl", "set-default-source", BT_SOURCE], check=False)
         audio = record_command()
+        set_bt_profile(BT_A2DP_PROFILE)
+        time.sleep(0.4)
         text = transcribe(audio)
-        print("[stt] Heard: ",text)
         handle_text(text)
     finally:
+        set_bt_profile(BT_A2DP_PROFILE)
         is_busy.release()
 
 
