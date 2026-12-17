@@ -81,7 +81,18 @@ winget install Gyan.FFmpeg
 ### 3. Start the Music Server (`yt-player`) — Terminal 1
 
 ```bash
-pip install "yt-player[server] @ git+https://github.com/karunstha/yt-player"
+uv pip install "yt-player[server] @ git+https://github.com/karunstha/yt-player"
+yt-player serve
+```
+### 3.1. If Music Server not working (`yt-player`) — Terminal 1
+
+```bash
+#if installed as tool
+uv tool upgrade yt-player --upgrade-package yt-dlp
+
+#if installed in separate folder
+uv pip install upgrade yt-player --upgrade-package yt-dlp
+
 yt-player serve
 ```
 

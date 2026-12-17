@@ -220,9 +220,8 @@ def on_key_press(key):
 
 
 if __name__ == "__main__":
-    print("Ready! Tap your earbud (media play/pause) or press ENTER in terminal to speak.")
-    listener = keyboard.Listener(on_press=on_key_press)
-    listener.start()
+    print("Ready! Tap your earbud (Airdopes 311 Pro) or press ENTER in terminal to speak.")
+    threading.Thread(target=listen_earbud_tap, daemon=True).start()
 
     try:
         while True:
@@ -230,4 +229,3 @@ if __name__ == "__main__":
             threading.Thread(target=on_trigger, daemon=True).start()
     except KeyboardInterrupt:
         print("\nExiting.")
-        listener.stop()
