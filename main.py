@@ -21,7 +21,7 @@ YT_PLAYER_URL = "http://127.0.0.1:5454"
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 OLLAMA_MODEL = "qwen2.5:1.5b"
 
-WHISPER_SIZE = "tiny.en"   # use "base.en" if you want better song-name accuracy
+WHISPER_SIZE = "base.en"   # use "base.en" if you want better song-name accuracy
 SAMPLE_RATE = 16000
 MAX_RECORD_SEC = 5.0       # how long to record after tapping the earbud
 SILENCE_THRESHOLD = 0.015  # adjust if your room is noisy
@@ -40,6 +40,10 @@ def yt_post(path: str, payload: dict | None = None):
         r = http.post(f"{YT_PLAYER_URL}{path}", json=payload)
         r.raise_for_status()
         print(f"[yt-player] POST {path} -> OK")
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 409:
+            return
+        print(f"[yt-player] Error on {path}: {e}")
     except Exception as e:
         print(f"[yt-player] Error on {path}: {e}")
 
@@ -95,7 +99,14 @@ def transcribe(audio: np.ndarray) -> str:
     buf = io.BytesIO()
     sf.write(buf, audio, SAMPLE_RATE, format="WAV")
     buf.seek(0)
-    segments, _ = stt.transcribe(buf, beam_size=1, language="en")
+    # segments, _ = stt.transcribe(buf, beam_size=1, language="en")
+    segments, _ = stt.transcribe(
+        buf,
+        beam_size=2,
+        language="en",
+        initial_prompt="play music, play song, pause, stop, resume, continue, lo-fi focus music",
+        vad_filter=True,
+    )
     return " ".join(seg.text.strip() for seg in segments).strip()
 
 
@@ -165,8 +176,9 @@ def handle_text(raw_text: str):
     print(f"[ollama] Routed: {cmd}")
     action = cmd.get("action")
 
-    if action == "play" and cmd.get("query"):
-        play_music(cmd["query"])
+    if action == "play":
+        query = cmd.get("query") or raw_text
+        play_music(query)
     elif action == "pause":
         pause_music()
     elif action == "resume":
@@ -181,7 +193,7 @@ def handle_text(raw_text: str):
 
 def set_bt_profile(profile: str):
     subprocess.run(["pactl", "set-card-profile", BT_CARD, profile], check=False)
-    
+
 def on_trigger():
     print("Clicked.")
     if not is_busy.acquire(blocking=False):
