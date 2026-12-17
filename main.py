@@ -9,8 +9,11 @@ import soundfile as sf
 from faster_whisper import WhisperModel
 from pynput import keyboard
 import subprocess
+import evdev
+from evdev import ecodes
 
 # ---------------- CONFIG ----------------
+MEDIA_KEYS = {ecodes.KEY_PLAYPAUSE, ecodes.KEY_PAUSECD, ecodes.KEY_PLAYCD, ecodes.KEY_STOPCD}
 BT_CARD = "bluez_card.30_18_CA_BC_7F_64"
 BT_HFP_PROFILE = "handsfree_head_unit"
 BT_A2DP_PROFILE = "a2dp_sink"
@@ -190,6 +193,20 @@ def handle_text(raw_text: str):
 
 
 # ---------- Earbud tap handler ----------
+
+def listen_earbud_tap():
+    devices = [evdev.InputDevice(p) for p in evdev.list_devices()]
+    earbud = next((d for d in devices if "AVRCP" in d.name or "Earbud" in d.name), None)
+    if not earbud:
+        print("[tap] No Bluetooth AVRCP device found.")
+        return
+
+    print(f"[tap] Listening directly on {earbud.path} ({earbud.name})")
+    for event in earbud.read_loop():
+        if event.type == ecodes.EV_KEY and event.value == 1 and event.code in MEDIA_KEYS:
+            print("[tap] Earbud tapped!")
+            threading.Thread(target=on_trigger, daemon=True).start()
+
 
 def set_bt_profile(profile: str):
     subprocess.run(["pactl", "set-card-profile", BT_CARD, profile], check=False)
