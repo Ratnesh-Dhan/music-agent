@@ -1,0 +1,204 @@
+import io
+import json
+import threading
+import time
+import numpy as np
+import httpx
+import sounddevice as sd
+import soundfile as sf
+from faster_whisper import WhisperModel
+from pynput import keyboard
+
+# ---------------- CONFIG ----------------
+YT_PLAYER_URL = "http://127.0.0.1:5454"
+OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
+OLLAMA_MODEL = "qwen2.5:1.5b"
+
+WHISPER_SIZE = "tiny.en"   # use "base.en" if you want better song-name accuracy
+SAMPLE_RATE = 16000
+MAX_RECORD_SEC = 5.0       # how long to record after tapping the earbud
+SILENCE_THRESHOLD = 0.015  # adjust if your room is noisy
+SILENCE_SECONDS = 1.2      # stop recording early when you stop talking
+# ----------------------------------------
+
+print(f"Loading Whisper ({WHISPER_SIZE}) on CPU...")
+stt = WhisperModel(WHISPER_SIZE, device="cpu", compute_type="int8")
+http = httpx.Client(timeout=20.0)
+is_busy = threading.Lock()
+
+
+# ---------- yt-player controls ----------
+def yt_post(path: str, payload: dict | None = None):
+    try:
+        r = http.post(f"{YT_PLAYER_URL}{path}", json=payload)
+        r.raise_for_status()
+        print(f"[yt-player] POST {path} -> OK")
+    except Exception as e:
+        print(f"[yt-player] Error on {path}: {e}")
+
+
+def play_music(query: str):
+    print(f"[action] Playing: {query}")
+    yt_post("/player/play", {"query": query, "queue_more": True, "mode": "auto"})
+
+
+def pause_music():
+    yt_post("/player/pause")
+
+
+def resume_music():
+    yt_post("/player/resume")
+
+
+def stop_music():
+    yt_post("/player/stop")
+
+
+# ---------- Audio recording (stops on silence) ----------
+def record_command() -> np.ndarray:
+    print("[mic] Listening... speak now.")
+    chunk_size = int(SAMPLE_RATE * 0.1)  # 100 ms chunks
+    max_chunks = int(MAX_RECORD_SEC / 0.1)
+    silence_limit = int(SILENCE_SECONDS / 0.1)
+
+    frames = []
+    silent_chunks = 0
+    heard_speech = False
+
+    with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32") as stream:
+        for _ in range(max_chunks):
+            data, _ = stream.read(chunk_size)
+            frames.append(data.copy())
+            rms = float(np.sqrt(np.mean(data ** 2)))
+
+            if rms > SILENCE_THRESHOLD:
+                heard_speech = True
+                silent_chunks = 0
+            elif heard_speech:
+                silent_chunks += 1
+                if silent_chunks >= silence_limit:
+                    break
+
+    return np.concatenate(frames, axis=0) if frames else np.zeros((0, 1), dtype="float32")
+
+
+def transcribe(audio: np.ndarray) -> str:
+    if audio.size == 0:
+        return ""
+    buf = io.BytesIO()
+    sf.write(buf, audio, SAMPLE_RATE, format="WAV")
+    buf.seek(0)
+    segments, _ = stt.transcribe(buf, beam_size=1, language="en")
+    return " ".join(seg.text.strip() for seg in segments).strip()
+
+
+# ---------- Fast keyword router + Ollama fallback ----------
+SYSTEM_PROMPT = """You are a music command router. Convert the user's spoken request into a JSON object ONLY.
+Allowed actions:
+- {"action": "play", "query": "<clean YouTube search query>"}
+- {"action": "pause"}
+- {"action": "resume"}
+- {"action": "stop"}
+- {"action": "ignore"}
+
+Examples:
+User: "play something to focus on work" -> {"action": "play", "query": "deep focus instrumental study music"}
+User: "put on blinding lights" -> {"action": "play", "query": "The Weeknd Blinding Lights"}
+User: "pause the song" -> {"action": "pause"}
+User: "continue" -> {"action": "resume"}
+User: "uh never mind" -> {"action": "ignore"}
+"""
+
+
+def route_with_ollama(text: str) -> dict:
+    try:
+        r = http.post(
+            OLLAMA_URL,
+            json={
+                "model": OLLAMA_MODEL,
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": text},
+                ],
+                "format": "json",
+                "stream": False,
+            },
+        )
+        r.raise_for_status()
+        content = r.json()["message"]["content"]
+        return json.loads(content)
+    except Exception as e:
+        print(f"[ollama] Error: {e}")
+        return {"action": "ignore"}
+
+
+def handle_text(raw_text: str):
+    text = raw_text.lower().strip(" .,!?")
+    if not text:
+        print("[agent] Heard nothing — resuming music.")
+        resume_music()
+        return
+
+    print(f'[stt] Heard: "{raw_text}"')
+
+    # 1. Instant keyword bypass (zero LLM wait)
+    if text in {"pause", "pause music", "hold on", "wait"}:
+        pause_music()
+        return
+    if text in {"stop", "stop music", "shut up", "quiet"}:
+        stop_music()
+        return
+    if text in {"resume", "continue", "play", "unpause", "keep playing"}:
+        resume_music()
+        return
+
+    # 2. Let Ollama handle natural/song/mood requests
+    cmd = route_with_ollama(raw_text)
+    print(f"[ollama] Routed: {cmd}")
+    action = cmd.get("action")
+
+    if action == "play" and cmd.get("query"):
+        play_music(cmd["query"])
+    elif action == "pause":
+        pause_music()
+    elif action == "resume":
+        resume_music()
+    elif action == "stop":
+        stop_music()
+    else:
+        resume_music()
+
+
+# ---------- Earbud tap handler ----------
+def on_trigger():
+    if not is_busy.acquire(blocking=False):
+        return
+    try:
+        # Pause music first so earbuds drop playback cleanly
+        pause_music()
+        time.sleep(0.25)  # brief settle time for Bluetooth HFP switch
+        audio = record_command()
+        text = transcribe(audio)
+        handle_text(text)
+    finally:
+        is_busy.release()
+
+
+def on_key_press(key):
+    # Earbud single-tap typically sends media_play_pause
+    if key == keyboard.Key.media_play_pause:
+        threading.Thread(target=on_trigger, daemon=True).start()
+
+
+if __name__ == "__main__":
+    print("Ready! Tap your earbud (media play/pause) or press ENTER in terminal to speak.")
+    listener = keyboard.Listener(on_press=on_key_press)
+    listener.start()
+
+    try:
+        while True:
+            input()  # Easy manual fallback while testing
+            threading.Thread(target=on_trigger, daemon=True).start()
+    except KeyboardInterrupt:
+        print("\nExiting.")
+        listener.stop()
