@@ -111,6 +111,7 @@ User: "uh never mind" -> {"action": "ignore"}
 
 
 def route_with_ollama(text: str) -> dict:
+    print(f"[ollama] Routing: {text}")
     try:
         r = http.post(
             OLLAMA_URL,
@@ -171,6 +172,7 @@ def handle_text(raw_text: str):
 
 # ---------- Earbud tap handler ----------
 def on_trigger():
+    print("Clicked.")
     if not is_busy.acquire(blocking=False):
         return
     try:
@@ -179,6 +181,7 @@ def on_trigger():
         time.sleep(0.25)  # brief settle time for Bluetooth HFP switch
         audio = record_command()
         text = transcribe(audio)
+        print("[stt] Heard: ",text)
         handle_text(text)
     finally:
         is_busy.release()
