@@ -50,7 +50,7 @@ def yt_post(path: str, payload: dict | None = None):
 
 def play_music(query: str):
     print(f"[action] Playing: {query}")
-    yt_post("/player/play", {"query": query, "queue_more": True, "mode": "auto"})
+    yt_post("/player/play", {"query": query, "queue_more": True, "mode": "song"})
 
 
 def pause_music():
