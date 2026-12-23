@@ -2,6 +2,7 @@ import wave
 from pathlib import Path
 from piper import PiperVoice
 import soundfile as sf
+import sounddevice as sd
 
 
 TTS_MODEL = "en_US-lessac-medium.onnx"
