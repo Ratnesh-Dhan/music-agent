@@ -98,6 +98,9 @@ yt-player serve
 
 > `yt-player` binds to `http://127.0.0.1:5454` by default and plays directly to your system's default audio output (your Bluetooth earbuds). It also includes an MCP interface (`yt-player mcp`) if you ever want to plug it into Claude Desktop, Cursor, or a TypeScript LangGraph agent.
 
+### 3.2. Downloading Text to Voice model — After syncing music agent
+uv run python -m piper.download_voices en_US-lessac-medium
+
 ### 4. Pull the Local LLM & Install Agent Dependencies — Terminal 2
 
 ```bash

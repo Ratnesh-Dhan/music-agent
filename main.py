@@ -11,6 +11,7 @@ from pynput import keyboard
 import subprocess
 import evdev
 from evdev import ecodes
+from src.speakBack import speak, speak_listening
 
 # ---------------- CONFIG ----------------
 MEDIA_KEYS = {ecodes.KEY_PLAYPAUSE, ecodes.KEY_PAUSECD, ecodes.KEY_PLAYCD, ecodes.KEY_STOPCD}
@@ -53,6 +54,7 @@ def yt_post(path: str, payload: dict | None = None):
 
 def play_music(query: str):
     print(f"[action] Playing: {query}")
+    speak(f"playing {query} song")
     yt_post("/player/play", {"query": query, "queue_more": True, "mode": "song"})
 
 
@@ -217,6 +219,7 @@ def on_trigger():
         return
     try:
         pause_music()
+        speak_listening()
         set_bt_profile(BT_HFP_PROFILE)
         time.sleep(0.6)
         subprocess.run(["pactl", "set-default-source", BT_SOURCE], check=False)
