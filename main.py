@@ -229,7 +229,7 @@ def handle_text(raw_text: str):
         speak("repeat off")
         resume_music()
     elif action == "song_name":
-        speak_current_song()
+        speak_current_song(YT_PLAYER_URL)
         resume_music()   
     else:
         speak_current_song(YT_PLAYER_URL)
