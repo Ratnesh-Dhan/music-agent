@@ -1,6 +1,8 @@
 import wave
 from pathlib import Path
 from piper import PiperVoice
+import soundfile as sf
+
 
 TTS_MODEL = "en_US-lessac-medium.onnx"
 print(f"Loading Piper TTS ({TTS_MODEL})...")
