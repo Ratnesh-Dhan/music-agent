@@ -11,7 +11,7 @@ from pynput import keyboard
 import subprocess
 import evdev
 from evdev import ecodes
-from src.speakBack import speak, speak_listening
+from src.speakBack import speak, speak_listening, speak_current_song
 
 # ---------------- CONFIG ----------------
 MEDIA_KEYS = {ecodes.KEY_PLAYPAUSE, ecodes.KEY_PAUSECD, ecodes.KEY_PLAYCD, ecodes.KEY_STOPCD}
