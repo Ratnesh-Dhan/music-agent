@@ -31,3 +31,22 @@ def speak_listening():
     data, sr = sf.read(str(LISTENING_WAV), dtype="float32")
     sd.play(data, sr)
     sd.wait()
+
+def speak_current_song(YT_PLAYER_URL):
+    try:
+        r = http.get(f"{YT_PLAYER_URL}/player/current")
+        r.raise_for_status()
+        data = r.json()
+        title = data.get("title")
+        artist = data.get("artist")
+        if title and artist:
+            msg = f"currently playing {title} by {artist}"
+        elif title:
+            msg = f"currently playing {title}"
+        else:
+            msg = "nothing is playing right now"
+    except Exception:
+        msg = "nothing is playing right now"
+
+    print(f"[action] {msg}")
+    speak(msg)

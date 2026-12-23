@@ -30,6 +30,8 @@ SAMPLE_RATE = 16000
 MAX_RECORD_SEC = 5.0       # how long to record after tapping the earbud
 SILENCE_THRESHOLD = 0.015  # adjust if your room is noisy
 SILENCE_SECONDS = 1.2      # stop recording early when you stop talking
+repeat_one = False
+
 # ----------------------------------------
 
 print(f"Loading Whisper ({WHISPER_SIZE}) on CPU...")
@@ -53,6 +55,8 @@ def yt_post(path: str, payload: dict | None = None):
 
 
 def play_music(query: str):
+    if repeat_one:
+        set_repeat("off")
     print(f"[action] Playing: {query}")
     speak(f"playing {query} song")
     yt_post("/player/play", {"query": query, "queue_more": True, "mode": "song"})
@@ -69,6 +73,12 @@ def resume_music():
 def stop_music():
     yt_post("/player/stop")
 
+def set_repeat(mode: str):
+    """mode: 'one', 'off', or 'all'"""
+    global repeat_one
+    repeat_one = (mode == "one")
+    yt_post("/player/repeat", {"repeat_mode": mode})
+    print(f"[action] Repeat mode -> {mode} (repeat_one={repeat_one})")
 
 # ---------- Audio recording (stops on silence) ----------
 def record_command() -> np.ndarray:
@@ -123,6 +133,9 @@ Allowed actions:
 - {"action": "resume"}
 - {"action": "stop"}
 - {"action": "ignore"}
+- {"action": "repeat_on"}
+- {"action": "repeat_off"}
+- {"action": "song_name"}
 
 Examples:
 User: "play something to focus on work" -> {"action": "play", "query": "deep focus instrumental study music"}
@@ -175,6 +188,20 @@ def handle_text(raw_text: str):
     if text in {"resume", "continue", "play", "unpause", "keep playing"}:
         resume_music()
         return
+    if any(p in text for p in ["repeat this song", "repeat only this song", "loop this song", "repeat on", "turn on repeat"]):
+        set_repeat("one")
+        speak("repeating this song")
+        resume_music()
+        return
+    if any(p in text for p in ["stop repeating", "repeat off", "turn off repeat", "don't repeat"]):
+        set_repeat("off")
+        speak("repeat off")
+        resume_music()
+        return
+    if any(p in text for p in ["song name", "what song", "which song", "what's playing", "what is playing", "current song"]):
+        speak_current_song(YT_PLAYER_URL)
+        resume_music()
+        return
 
     # 2. Let Ollama handle natural/song/mood requests
     cmd = route_with_ollama(raw_text)
@@ -185,12 +212,27 @@ def handle_text(raw_text: str):
         query = cmd.get("query") or raw_text
         play_music(query)
     elif action == "pause":
+        speak("Pausing song")
         pause_music()
     elif action == "resume":
+        speak("Resuming song")
         resume_music()
     elif action == "stop":
+        speak("Stopping current song")
         stop_music()
+    elif action == "repeat_on":
+        set_repeat("one")
+        speak("repeating this song")
+        resume_music()
+    elif action == "repeat_off":
+        set_repeat("off")
+        speak("repeat off")
+        resume_music()
+    elif action == "song_name":
+        speak_current_song()
+        resume_music()   
     else:
+        speak_current_song(YT_PLAYER_URL)
         resume_music()
 
 
